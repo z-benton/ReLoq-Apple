@@ -1309,6 +1309,125 @@ static volatile int ev_abbreviations_on = 1;
 void ev_set_abbreviations(int on) { ev_abbreviations_on = on ? 1 : 0; }
 int ev_abbreviations(void) { return ev_abbreviations_on; }
 
+/* "Retro sound" (ev_bridge.h), off by default. Zack, 2026-12-10: "an alias filter, so I can make it sound ...
+   old school like the note takers and things used to have". The talking note takers and speech boards of the
+   1990s ran the synthesiser at 8 or 11 kHz into a cheap DAC, often 8 bits, with little or no smoothing filter
+   after it: every sample was HELD until the next one, so the voice's mirror images above its band (11025 - f,
+   11025 + f, ...) came out of the speaker too - the bright, gritty edge of that era. With this on, a request above
+   the retro rate is synthesised at the retro rate (8000 or 11025), optionally cut to 8 bits, and held up to the
+   rate asked for: output sample k is the held input averaged over k's own time span, which is the plain staircase
+   when the rates divide (44100 from 11025: each sample 4 times) and the same staircase without jitter when they
+   do not. Requests at or below the retro rate are made at their own rate (8 bits still applies). The caller still
+   gets req->sample_rate. The effect wants a high sample rate (44.1 or 48 kHz): at 22 kHz only the first image
+   (up to 11 kHz) survives, at 11 kHz none - the system's own smooth conversion to the speaker removes them. */
+static volatile int ev_retro_hz = 0, ev_retro_bits = 0;
+void ev_set_retro(int source_hz, int bits)
+{
+    int hz = source_hz == 8000 || source_hz == 11025 ? source_hz : 0;
+    ev_retro_bits = hz && bits == 8 ? 8 : 0;
+    ev_retro_hz = hz;
+}
+int ev_retro(void) { return ev_retro_hz; }
+int ev_retro_bit_depth(void) { return ev_retro_bits; }
+
+/* The rate the engine is asked for: the request's own, or the retro rate when retro is on and below it. */
+static int32_t ev_synth_rate(int32_t requested)
+{
+    int src = ev_retro_hz;
+    return src && requested > src ? src : requested;
+}
+
+/* 8 bits, as an 8-bit DAC: the sample rounded to one of 256 levels (no dither, on purpose). */
+static int16_t ev_8bit(int16_t x)
+{
+    int q = ((int)x + 128) >> 8;
+    if (q > 127) q = 127;
+    return (int16_t)(q * 256);
+}
+
+/* The hold, streaming: input at in_hz -> output at out_hz (>= in_hz). Output k spans input time
+   [k*in/out, (k+1)*in/out), at most two input samples; it is written once that span is complete. Exact integer
+   positions, so nothing drifts; the output length is floor(fed * out / in). Only the last two inputs are kept
+   (an output still waiting can only overlap those). */
+typedef struct {
+    int32_t   in_hz, out_hz;
+    long long k, fed;
+    int16_t   cur, prev;      /* inputs fed-1 and fed-2 */
+    int       bits;
+    int16_t   out[1024];
+    int       n_out;
+    ev_pcm_fn cb;
+    void     *user;
+    int       stopped;
+} ev_hold;
+
+static void ev_hold_init(ev_hold *r, int32_t in_hz, int32_t out_hz, int bits, ev_pcm_fn cb, void *user)
+{
+    memset(r, 0, sizeof *r);
+    r->in_hz = in_hz; r->out_hz = out_hz; r->bits = bits; r->cb = cb; r->user = user;
+}
+
+static int ev_hold_emit(ev_hold *r)
+{
+    if (r->n_out && !r->stopped && r->cb(r->out, r->n_out, r->user) != 0) r->stopped = 1;
+    r->n_out = 0;
+    return r->stopped;
+}
+
+static int ev_hold_feed(ev_hold *r, const int16_t *pcm, int n)
+{
+    int i;
+    for (i = 0; i < n && !r->stopped; i++) {
+        r->prev = r->cur;
+        r->cur = r->bits == 8 ? ev_8bit(pcm[i]) : pcm[i];
+        r->fed++;
+        for (;;) {
+            long long a = r->k * r->in_hz, b = a + r->in_hz;   /* in 1/out_hz input samples */
+            long long ia, edge;
+            double v;
+            if (b > r->fed * r->out_hz) break;
+            ia = a / r->out_hz;
+            edge = (ia + 1) * r->out_hz;
+            if (edge >= b) v = ia == r->fed - 1 ? r->cur : r->prev;   /* wholly inside one input sample */
+            else {                                                     /* ia (= fed-2) then ia+1 (= fed-1) */
+                double w0 = (double)(edge - a) / r->in_hz;
+                v = w0 * r->prev + (1.0 - w0) * r->cur;
+            }
+            r->out[r->n_out++] = (int16_t)lrint(v);
+            r->k++;
+            if (r->n_out == (int)(sizeof r->out / sizeof r->out[0]) && ev_hold_emit(r)) break;
+        }
+    }
+    return r->stopped;
+}
+
+static int ev_hold_finish(ev_hold *r) { return ev_hold_emit(r); }
+static int ev_hold_cb(const int16_t *pcm, int n, void *user) { return ev_hold_feed((ev_hold *)user, pcm, n); }
+
+typedef struct { int16_t *out; int room, n; } ev_hold_sink;
+static int ev_hold_collect(const int16_t *pcm, int n, void *user)
+{
+    ev_hold_sink *c = (ev_hold_sink *)user;
+    int k = n < c->room - c->n ? n : c->room - c->n;
+    if (k > 0) memcpy(c->out + c->n, pcm, (size_t)k * 2);
+    c->n += k;
+    return 0;
+}
+
+int ev_retro_convert(const int16_t *in, int n, int32_t in_hz, int bits, int16_t *out, int room, int32_t out_hz)
+{
+    ev_hold *r;
+    ev_hold_sink c = { out, room, 0 };
+    if (!in || !out || n < 0 || room < 0 || in_hz <= 0 || out_hz < in_hz) return -1;
+    r = (ev_hold *)malloc(sizeof *r);
+    if (!r) return -1;
+    ev_hold_init(r, in_hz, out_hz, bits, ev_hold_collect, &c);
+    ev_hold_feed(r, in, n);
+    ev_hold_finish(r);
+    free(r);
+    return c.n;
+}
+
 int ev_text_fold(const char *utf8, char *out, int room) { return ev_text_fold_lang(utf8, EV_LANG_ENUS, out, room); }
 
 int ev_text_fold_lang(const char *utf8, int32_t lang, char *out, int room)
@@ -1671,6 +1790,9 @@ int ev_voice_speak(ev_voice *v, const char *text, const ev_request *req, ev_pcm_
     char *bytes;
     struct timespec nap = { 0, 2 * 1000 * 1000 };
     int i;
+    int32_t synth_hz;
+    int retro_bits;
+    ev_hold *rs = NULL;
 
     if (!v || !req || !cb) return -1;
     if (ev_speakable_chars(text) == 0) return 0;
@@ -1718,9 +1840,11 @@ int ev_voice_speak(ev_voice *v, const char *text, const ev_request *req, ev_pcm_
        sessions). eciSetParam answers -1 when it refused.
        ReLoq C takes the ECI rate CODE (0-6), and synthesises at that rate.
        openevv takes hertz (eci.h: "any number of 8,000 or more as a rate in hertz"). */
-    if (v->rate_hz != req->sample_rate) {
-        if (eciSetParam(v->h, eciSampleRate, ev_rate_code(req->sample_rate)) < 0) return -1;
-        v->rate_hz = req->sample_rate;
+    synth_hz = ev_synth_rate(req->sample_rate);   /* the retro rate when "Retro sound" is on (above) */
+    retro_bits = ev_retro_bits;
+    if (v->rate_hz != synth_hz) {
+        if (eciSetParam(v->h, eciSampleRate, ev_rate_code(synth_hz)) < 0) return -1;
+        v->rate_hz = synth_hz;
     }
 
     /* Voice 0 is the one spoken in; start from the preset, then the eight. */
@@ -1751,6 +1875,13 @@ int ev_voice_speak(ev_voice *v, const char *text, const ev_request *req, ev_pcm_
 
     ev_voice_prepare_dict(v, bytes);
 
+    if (synth_hz != req->sample_rate || retro_bits) {   /* "Retro sound": held up to the rate asked for */
+        rs = (ev_hold *)malloc(sizeof *rs);
+        if (!rs) { free(bytes); return -1; }
+        ev_hold_init(rs, synth_hz, req->sample_rate, retro_bits, cb, user);
+        cb = ev_hold_cb;
+        user = rs;
+    }
     v->cb = cb;
     v->user = user;
     v->stopped = 0;
@@ -1780,6 +1911,10 @@ int ev_voice_speak(ev_voice *v, const char *text, const ev_request *req, ev_pcm_
         eciClearInput(v->h);
         free(bytes);
         v->cb = NULL;
+        if (rs) {
+            if (!v->stopped && ok && ev_hold_finish(rs)) v->stopped = 1;
+            free(rs);
+        }
         if (v->stopped) return 1;
         return ok ? 0 : -1;
     }
@@ -1902,12 +2037,21 @@ int ev_voice_speak(ev_voice *v, const char *text, const ev_request *req, ev_pcm_
     double hz, dur, amp, vib, h2, rough, breath;
     uint32_t seed = 0x9E3779B9u;
     int16_t chunk[1024];
+    ev_hold *rs = NULL;
+    int retro_bits = ev_retro_bits;
 
     if (!v || !req || !cb) return -1;
     chars = ev_speakable_chars(text);
     if (chars == 0) return 0;                       /* nothing to say: no audio at all */
     if (!ev_sample_rate_supported(req->sample_rate)) return -1;
-    rate = req->sample_rate;
+    rate = ev_synth_rate(req->sample_rate);       /* the retro rate when "Retro sound" is on, as the engine */
+    if (rate != req->sample_rate || retro_bits) {  /* the tone made there, held up to the rate asked for */
+        rs = (ev_hold *)malloc(sizeof *rs);
+        if (!rs) return -1;
+        ev_hold_init(rs, rate, req->sample_rate, retro_bits, cb, user);
+        cb = ev_hold_cb;
+        user = rs;
+    }
 
     ev_apply_prosody(&req->voice, &req->prosody, &eff);
 
@@ -1947,10 +2091,15 @@ int ev_voice_speak(ev_voice *v, const char *text, const ev_request *req, ev_pcm_
                 chunk[k] = (int16_t)(s * 32767.0);
             }
             made += n;
-            if (cb(chunk, n, user) != 0) return 1;
+            if (cb(chunk, n, user) != 0) { free(rs); return 1; }
         }
     }
     (void)made;
+    if (rs) {
+        int stop = ev_hold_finish(rs);
+        free(rs);
+        if (stop) return 1;
+    }
     return 0;
 }
 

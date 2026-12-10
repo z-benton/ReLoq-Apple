@@ -14,6 +14,7 @@
  *   ... 10. "Shorten pauses" Never / Only at end of text / Always (sample counts, a handle in use switched).
  *   11. "Abbreviation dictionary" on / off (byte comparisons, phonemes, a handle in use switched, WWII with DICT_DIR);
  *   12. calories: a number then "Cal" is spoken as "calories", a bare "Cal" as the engine reads it.
+ *   ... 14. "Retro sound": a high rate made at 11025 or 8000 and held, sample for sample; 8 bits.
  * Exit status non-zero on a failed check.
  */
 #include "../../Shared/Bridge/ev_bridge.c"
@@ -852,6 +853,36 @@ int main(void)
         ev_voice_close(v);
         CHECK(bad == 0, "places and abbreviations in the real engine: %d of %d say what they should, with no false full stop",
               (int)(sizeof P / sizeof P[0]) - bad, (int)(sizeof P / sizeof P[0]));
+    }
+
+    /* 14. "Retro sound": with it on, a 48 kHz request is the engine's own 11025 (or 8000) Hz speech held up,
+       sample for sample, and 8 bits cuts it to 256 levels; with it off the engine still makes 48 kHz itself. */
+    if (ev_engine_present()) {
+        const char *t = "Peter put the pot on top. Stop, tap, tip, pat, spit.";
+        ev_voice_params vp;
+        ev_voice *v = ev_voice_open(1);
+        buf_t n11, n8, r48, r48b8, r48s8, n48, held = { 0, 0, 0 };
+        int k, ok8 = 1;
+        ev_voice_preset_params(v, &vp); vp.speed = EV_STANDARD_SPEED;
+        n11 = say_at(v, t, vp, 11025, &rc);
+        n8 = say_at(v, t, vp, 8000, &rc);
+        n48 = say_at(v, t, vp, 48000, &rc);
+        ev_set_retro(11025, 0); r48 = say_at(v, t, vp, 48000, &rc);
+        ev_set_retro(11025, 8); r48b8 = say_at(v, t, vp, 48000, &rc);
+        ev_set_retro(8000, 0); r48s8 = say_at(v, t, vp, 48000, &rc);
+        ev_set_retro(0, 0);
+        held.cap = (int)((long long)n11.n * 48000 / 8000) + 16;
+        held.pcm = (int16_t *)malloc((size_t)held.cap * 2);
+        held.n = ev_retro_convert(n11.pcm, n11.n, 11025, 0, held.pcm, held.cap, 48000);
+        CHECK(same_pcm(r48, held) && rc == 0, "retro sound: 48 kHz is the 11025 speech held (%d frames)", r48.n);
+        held.n = ev_retro_convert(n11.pcm, n11.n, 11025, 8, held.pcm, held.cap, 48000);
+        for (k = 0; k < r48b8.n; k++) if (k % 1000 == 0 && r48b8.pcm[k] == r48.pcm[k] && r48.pcm[k] % 256) ok8 = 0;
+        CHECK(same_pcm(r48b8, held) && ok8 && !same_pcm(r48b8, r48), "retro sound: 8 bits, the 11025 speech cut to 256 levels and held (%d frames)", r48b8.n);
+        held.n = ev_retro_convert(n8.pcm, n8.n, 8000, 0, held.pcm, held.cap, 48000);
+        CHECK(same_pcm(r48s8, held), "retro sound: at 8 kHz, the 8000 speech held (%d frames)", r48s8.n);
+        CHECK(n48.n > 0 && !same_pcm(n48, r48), "retro sound: off, the engine makes 48 kHz itself (%d frames)", n48.n);
+        ev_voice_close(v);
+        free(n11.pcm); free(n8.pcm); free(r48.pcm); free(r48b8.pcm); free(r48s8.pcm); free(n48.pcm); free(held.pcm);
     }
 
     printf("%s: %d failure(s)\n", failures ? "FAILED" : "PASSED", failures);

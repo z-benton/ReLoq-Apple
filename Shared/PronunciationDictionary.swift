@@ -113,6 +113,7 @@ enum PronunciationDictionary {
         ev_set_voice_tags(store.voiceTagsEnabled ? 1 : 0)
         ev_set_phrase_prediction(store.phrasePredictionEnabled ? 1 : 0)
         ev_set_abbreviations(store.abbreviationsEnabled ? 1 : 0)
+        ev_set_retro(store.retroSound ? Int32(store.retroRate) : 0, store.retroEightBit ? 8 : 0)
         store.applyTone()
         store.applyPauses()
         ev_dict_set_listen(lang.eci, nil, 0)
@@ -129,7 +130,7 @@ enum PronunciationDictionary {
     /// whenever there are any (whatever the switch says - they are the user's own list), and the
     /// language's community files when the switch is on and the installed release has them. Cheap to call
     /// before every request (the bridge acts only on a change, and re-reads a user file only when it
-    /// changed). Also hands the bridge the "Enable backquote voice tags", "Phrase prediction" and "Abbreviation dictionary" switches, the tone
+    /// changed). Also hands the bridge the "Enable backquote voice tags", "Phrase prediction", "Abbreviation dictionary" and "Retro sound" switches, the tone
     /// controls (equalizer, treble, Mellow) and "Shorten pauses", and - given the request's
     /// text - applies a Listen marker the dictionary editor left (ListenMarker below). Returns whether a
     /// COMMUNITY dictionary is configured for the language (US English for nil).
@@ -139,6 +140,7 @@ enum PronunciationDictionary {
         ev_set_voice_tags(store.voiceTagsEnabled ? 1 : 0)
         ev_set_phrase_prediction(store.phrasePredictionEnabled ? 1 : 0)
         ev_set_abbreviations(store.abbreviationsEnabled ? 1 : 0)
+        ev_set_retro(store.retroSound ? Int32(store.retroRate) : 0, store.retroEightBit ? 8 : 0)
         store.applyTone()
         store.applyPauses()
         var configured = false
@@ -198,6 +200,9 @@ extension VoiceSettingsStore {
         static let voiceTags = "engine.voiceTags"
         static let phrasePrediction = "engine.phrasePrediction"
         static let abbreviations = "engine.abbreviations"
+        static let retro = "engine.retro"
+        static let retroRate = "engine.retroRate"
+        static let retroBits = "engine.retroEightBit"
     }
 
     /// Entry counts of another language's installed files: [main, root, abbr], empty when none.
@@ -234,6 +239,23 @@ extension VoiceSettingsStore {
     var abbreviationsEnabled: Bool {
         get { groupDefaults.object(forKey: DictKey.abbreviations) as? Bool ?? true }
         set { groupDefaults.set(newValue, forKey: DictKey.abbreviations) }
+    }
+
+    /// "Retro sound" - OFF by default (unset = off), ev_bridge.h: the old talking note takers' sound. The voice is
+    /// made at `retroRate` (8 or 11 kHz) and held up to the sample rate with no smoothing, so its aliasing is heard;
+    /// best at 44.1 or 48 kHz. `retroEightBit` also cuts it to 8 bits.
+    var retroSound: Bool {
+        get { groupDefaults.bool(forKey: DictKey.retro) }
+        set { groupDefaults.set(newValue, forKey: DictKey.retro) }
+    }
+    static let retroRates = [8000, 11025]
+    var retroRate: Int {
+        get { let hz = groupDefaults.integer(forKey: DictKey.retroRate); return Self.retroRates.contains(hz) ? hz : 11025 }
+        set { groupDefaults.set(newValue, forKey: DictKey.retroRate) }
+    }
+    var retroEightBit: Bool {
+        get { groupDefaults.bool(forKey: DictKey.retroBits) }
+        set { groupDefaults.set(newValue, forKey: DictKey.retroBits) }
     }
 
     /// "Dictionary source": which repository (DictionarySourceChoice; unset = IBMTTSDictionaries by eigencrow).

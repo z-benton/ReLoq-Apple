@@ -32,6 +32,9 @@ struct ContentView: View {
     @State private var voiceTags = VoiceSettingsStore.shared.voiceTagsEnabled
     @State private var phrasePrediction = VoiceSettingsStore.shared.phrasePredictionEnabled
     @State private var abbreviations = VoiceSettingsStore.shared.abbreviationsEnabled
+    @State private var retro = VoiceSettingsStore.shared.retroSound
+    @State private var retroRate = VoiceSettingsStore.shared.retroRate
+    @State private var retroEightBit = VoiceSettingsStore.shared.retroEightBit
     @State private var sampleRate = VoiceSettingsStore.shared.sampleRate
     @State private var tone = VoiceSettingsStore.shared.tone
     @State private var trebleDB = VoiceSettingsStore.shared.trebleDB
@@ -192,6 +195,22 @@ struct ContentView: View {
                                     Text(OutputSampleRate.label(hz)).tag(hz)
                                 }
                             }
+                        }
+                        Toggle("Retro sound", isOn: Binding(
+                            get: { retro },
+                            set: { on in retro = on; store.retroSound = on }))
+                        if retro {
+                            Picker("Retro rate", selection: Binding(
+                                get: { retroRate },
+                                set: { hz in retroRate = hz; store.retroRate = hz })) {
+                                Text("8 kHz (grittier)").tag(8000)
+                                Text("11 kHz").tag(11025)
+                            }
+                            Toggle("8-bit", isOn: Binding(
+                                get: { retroEightBit },
+                                set: { on in retroEightBit = on; store.retroEightBit = on }))
+                            Text("Like the talking note takers of the 1990s: the voice is made at a low rate and played without a smoothing filter, so it has their bright, gritty edge. Best with Sample rate at 44.1 or 48 kHz.")
+                                .font(.footnote)
                         }
                         if ToneSetting.available {
                             Picker("Equalizer", selection: Binding(

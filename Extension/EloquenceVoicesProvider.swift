@@ -316,10 +316,12 @@ public final class EloquenceVoicesProvider: AVSpeechSynthesisProviderAudioUnit {
     }
 
     /// The settings that change where the engine pauses and how it phrases, as the status line gives them:
-    /// "pp1 pm=never vop=normal ab1" (Phrase prediction, Shorten pauses, VoiceOver pauses, Abbreviation dictionary).
+    /// "pp1 pm=never vop=normal ab1 rt0" (Phrase prediction, Shorten pauses, VoiceOver pauses, Abbreviation dictionary,
+    /// Retro sound: 0 off, else its rate, "/8" when 8-bit).
     static func switchSummary(_ store: VoiceSettingsStore = .shared) -> String {
         "pp\(store.phrasePredictionEnabled ? 1 : 0) pm=\(store.shortenPauses.rawValue) vop=\(store.voiceOverPauses.rawValue)"
             + " ab\(store.abbreviationsEnabled ? 1 : 0)"
+            + " rt\(store.retroSound ? store.retroRate : 0)\(store.retroSound && store.retroEightBit ? "/8" : "")"
     }
 
     /// Per segment: semitones asked -> pitch dial told, e.g. "[-2.81>59 0.00>65]" (at most 12 shown).

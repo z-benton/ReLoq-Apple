@@ -549,6 +549,48 @@ int main(int argc, char **argv)
             "phrase prediction: off by default, on reads back, the stub speaks the same (%d frames)", b.n);
       ev_set_phrase_prediction(0); free(b.pcm); }
 
+    /* "Retro sound": off by default; the hold repeats each 11025 sample 4 times at 44100 (and keeps a 4 kHz tone's
+       image at 7025 Hz, which a smooth converter removes); at 48000 it makes floor(n*48000/11025) samples whose
+       level never leaves the two neighbours'; 8 bits leaves only multiples of 256; only 8000 and 11025 are
+       accepted; through the stub 11025 is unchanged and 48000 is the 11025 tone held. */
+    { static int16_t in[11025], out[60000];
+      int n, k, ok = 1;
+      double c = 0, s2 = 0, pk;
+      CHECK(ev_retro() == 0 && ev_retro_bit_depth() == 0, "retro sound: off by default");
+      for (k = 0; k < 11025; k++) in[k] = (int16_t)lrint(16000 * sin(2 * M_PI * 4000.0 * k / 11025));
+      n = ev_retro_convert(in, 11025, 11025, 0, out, 60000, 44100);
+      for (k = 0; k < n; k++) if (out[k] != in[k / 4]) ok = 0;
+      CHECK(n == 44100 && ok, "retro sound: 11025 -> 44100 holds each sample 4 times (%d samples)", n);
+      for (k = 0; k < n; k++) { c += out[k] * cos(2 * M_PI * 7025.0 * k / 44100); s2 += out[k] * sin(2 * M_PI * 7025.0 * k / 44100); }
+      pk = sqrt(c * c + s2 * s2) / n * 2;
+      CHECK(pk > 3000, "retro sound: a 4 kHz tone keeps its image at 7.025 kHz (%.0f of 16000)", pk);
+      n = ev_retro_convert(in, 11025, 11025, 0, out, 60000, 48000);
+      for (k = 0, ok = 1; k < n; k++) {
+          int i = (int)((long long)k * 11025 / 48000), j = i + 1 < 11025 ? i + 1 : i;
+          int lo = in[i] < in[j] ? in[i] : in[j], hi = in[i] < in[j] ? in[j] : in[i];
+          if (out[k] < lo - 1 || out[k] > hi + 1) ok = 0;
+      }
+      CHECK(n == 48000 && ok, "retro sound: 11025 -> 48000 makes %d samples, each between its two inputs", n);
+      n = ev_retro_convert(in, 11025, 11025, 8, out, 60000, 11025);
+      for (k = 0, ok = 1; k < n; k++) if (out[k] % 256 || abs(out[k] - in[k]) > 128) ok = 0;
+      CHECK(n == 11025 && ok, "retro sound: 8 bits leaves only multiples of 256, within half a step");
+      ev_set_retro(16000, 8); ok = ev_retro() == 0 && ev_retro_bit_depth() == 0;
+      ev_set_retro(8000, 16); ok = ok && ev_retro() == 8000 && ev_retro_bit_depth() == 0;
+      ev_set_retro(11025, 8); ok = ok && ev_retro() == 11025 && ev_retro_bit_depth() == 8;
+      ev_set_retro(0, 8); ok = ok && ev_retro() == 0 && ev_retro_bit_depth() == 0;
+      CHECK(ok, "retro sound: only 8000 and 11025 accepted, 8 bits only with one");
+      { ev_request r = base; sink c11, c48, ref; struct { int16_t *pcm; int n, cap; } held;
+        r.sample_rate = 11025; ev_set_retro(11025, 0);
+        c11 = render(v, "Hello from Eloquence Voices.", &r, 0, &rc);
+        r.sample_rate = 48000; c48 = render(v, "Hello from Eloquence Voices.", &r, 0, &rc);
+        ev_set_retro(0, 0); r.sample_rate = 11025; ref = render(v, "Hello from Eloquence Voices.", &r, 0, &rc);
+        held.cap = (int)((long long)ref.n * 48000 / 11025) + 4; held.pcm = (int16_t *)malloc((size_t)held.cap * 2);
+        held.n = ev_retro_convert(ref.pcm, ref.n, 11025, 0, held.pcm, held.cap, 48000);
+        CHECK(c11.n == a.n && c11.n > 0 && memcmp(c11.pcm, a.pcm, (size_t)a.n * 2) == 0 && rc == 0
+              && c48.n == held.n && memcmp(c48.pcm, held.pcm, (size_t)held.n * 2) == 0,
+              "retro sound: through the stub 11025 unchanged (%d), 48000 the 11025 tone held (%d samples)", c11.n, c48.n);
+        free(c11.pcm); free(c48.pcm); free(ref.pcm); free(held.pcm); } }
+
     free(a.pcm);
     ev_voice_close(v);
     printf("%s: %d failure(s)\n", failures ? "FAILED" : "PASSED", failures);
