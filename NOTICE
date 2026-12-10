@@ -27,8 +27,8 @@ GPL.
 The engine: ReLoq C
 -------------------
 
-The apps link ReLoq C, https://github.com/hozosch/Reloq-C, release 2.3.2
-(commit d6a2124), which includes this project's three fixes for Apple platforms
+The apps link ReLoq C, https://github.com/hozosch/Reloq-C, release 2.4.1 and
+the 20 commits after it on main (commit 8d19445), which includes this project's three fixes for Apple platforms
 (Engine/README.md lists them), built by Engine/apple.mk as a static library into one framework the
 app and its speech extension share. ReLoq C is a git submodule here, not copied
 in. Its
@@ -58,7 +58,8 @@ Android package carries for the parts linked here:
 - ReLoq-C-openevv-wordseg-LICENSE.txt and -NOTICE.txt: its English word
   segmentation data (adapted from openEVV, MIT; Moby word lists, CMUdict, US
   Census surnames);
-- ReLoq-C-Unicode-LICENSE.txt: the Unicode License V3, for its Unicode data;
+- ReLoq-C-Unicode-LICENSE.txt: the Unicode License V3, for its Unicode data,
+  including the JIS X 0208 to Unicode mapping its Japanese encoding is built from;
 - ReLoq-C-SCOWL-Copyright.txt: the SCOWL copyright and permission notice.
 
 Language data inside the engine

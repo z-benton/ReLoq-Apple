@@ -458,6 +458,8 @@ int main(int argc, char **argv)
         { "a song ft. Drake", "a song featuring Drake" },        { "a song feat. Drake", "a song featuring Drake" },
         { "Ft. Worth", "Fort Worth" },                  { "approx. 4", "approximately 4" },
         { "approx. Then", "approximately. Then" },
+        /* NY: New York anywhere, as ReLoq C read it up to 2.3.2 (2.4.1 spells it outside an address) */
+        { "NY Times", "New York Times" },               { "NY", "New York" },
         /* addresses: the state's name, the ZIP digit by digit */
         { "Sioux City, IA 51101", "Sioux City, Iowa 5 1 1 0 1" },
         { "Portland, OR 97201", "Portland, Oregon 9 7 2 0 1" },
@@ -482,8 +484,8 @@ int main(int argc, char **argv)
         { "4 oz.", "4 oz." },                           { "a Calif. law", "a Calif. law" },
         { "this OR that", "this OR that" }, { "OR", "OR" }, { "IN", "IN" }, { "ME", "ME" }, { "SIGN IN", "SIGN IN" },
         { "OK", "OK" }, { "Thanks, OK", "Thanks, OK" }, { "Tulsa, OK", "Tulsa, OK" }, { "HI there", "HI there" },
-        { "OH", "OH" }, { "PA system", "PA system" }, { "MA degree", "MA degree" }, { "NY Times", "NY Times" },
-        { "NY", "NY" }, { "DC power", "DC power" }, { "Washington, DC 20500", "Washington, DC 20500" },
+        { "OH", "OH" }, { "PA system", "PA system" }, { "MA degree", "MA degree" },
+        { "DC power", "DC power" }, { "Washington, DC 20500", "Washington, DC 20500" },
         { "go to the NE corner", "go to the NE corner" }, { "AL", "AL" }, { "ID card", "ID card" }, { "MD", "MD" },
         { "MO", "MO" }, { "NE", "NE" }, { "VA", "VA" }, { "IA", "IA" }, { "LA", "LA" }, { "CA", "CA" },
         { "Jane Smith, MD", "Jane Smith, MD" },         { "Tom Lee, PA.", "Tom Lee, PA." },
@@ -501,6 +503,8 @@ int main(int argc, char **argv)
             (int)(sizeof A / sizeof A[0]) - bad, (int)(sizeof A / sizeof A[0]));
       ev_text_fold_lang("I live in TX now", EV_LANG_ENGB, got, sizeof got);
       CHECK(strcmp(got, "I live in TX now") == 0, "places: US English only (British English \"%s\")", got);
+      ev_set_abbreviations(0); ev_text_fold("NY Times", got, sizeof got); ev_set_abbreviations(1);
+      CHECK(strcmp(got, "NY Times") == 0, "places: NY stays as written with Abbreviation dictionary off: \"%s\"", got);
       ev_set_text_prepass(0); ev_text_fold("Sioux City, IA 51101", got, sizeof got); ev_set_text_prepass(1);
       CHECK(strcmp(got, "Sioux City, IA 51101") == 0, "places: the pre-pass switch turns it off too: \"%s\"", got); }
 

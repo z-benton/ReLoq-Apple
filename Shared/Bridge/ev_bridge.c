@@ -995,8 +995,10 @@ static char *ev_calories(const char *in)
    "C O 2"), every other code is left exactly as it was (the engine reads it as letters or a word already), and
    "Cal." keeps its full stop only where a sentence can end (before a capital, at the end), so neither "California"
    nor a false full stop is left ("turns Cal. into" -> "turns Cal into"). MD, PA, MA and MS, which are also
-   credentials or degrees after a name, count as an address only before a ZIP, like the six word-like codes. Kept as
-   the engine reads them: NY (New York), NE (northeast), DC (letters), "Calif." (only ever California).
+   credentials or degrees after a name, count as an address only before a ZIP, like the six word-like codes. NY is
+   "New York" anywhere while the abbreviation dictionary is on ("NY Times", "the NY office"), as ReLoq C read it up
+   to 2.3.2; from 2.4.1 the engine spells it as letters outside an address, so it is written out here. Kept as the
+   engine reads them: NE (northeast), DC (letters), "Calif." (only ever California).
    Also: "WI-FI" -> "WiFi"; "microSD" / "miniSD" -> "micro SD"; "in." with no number before it is the word "in", its
    stop dropped where the sentence goes on and kept as a sentence end (two spaces after it, which ReLoq reads as a
    sentence end rather than "inches") before anything else ("living in. LOL"); "ft." / "feat." with no number before
@@ -1004,6 +1006,8 @@ static char *ev_calories(const char *in)
    "approximately". Untouched: Dr., St. (the engine picks saint or street), Mr., Mrs., Jan., vs., and units after a
    number (5 ft., 3 lb., 4 oz., 2 in., 3 sec, sec 3). Returns a new string, or NULL when nothing changed. */
 typedef struct { char *p; size_t n, cap; } ev_sbuf;
+
+static volatile int ev_abbreviations_on;   /* the Abbreviation dictionary switch, defined with its setter below */
 
 static int ev_sb_put(ev_sbuf *b, const char *s, size_t k)
 {
@@ -1053,7 +1057,7 @@ static int ev_state_is_word(const char *s)
 /* The postal codes ReLoq C reads as the state's name wherever they stand (measured on 2.0, alone, mid-sentence and
    before a noun: "TX card" is "Texas card"). Outside an address these are spelled; every other code it already reads
    as letters or as a word, so those are left exactly as they were (spelling "ID" as "I D" would change its sound).
-   NY is not here on purpose: "NY Times" is the New York Times. */
+   NY is not here on purpose: "NY Times" is the New York Times (ev_places writes it out). */
 static int ev_state_spelled(const char *s)
 {
     static const char *w[] = { "AR", "AZ", "FL", "GA", "IL", "KS", "KY", "MN", "MT", "NC", "ND", "NH", "NJ", "NM",
@@ -1193,6 +1197,9 @@ static char *ev_places(const char *t)
                 if (ok && zip) { ok = ev_sb_put(&o, " ", 1) && ev_pl_zip(&o, t, zs, ze); i = ze; }
                 else i = e;
                 changed = 1; continue;
+            }
+            if (t[s] == 'N' && t[s + 1] == 'Y' && ev_abbreviations_on) {   /* "NY Times": New York (2.3.2's reading) */
+                ok = ev_sb_put(&o, "New York", 8); i = e; changed = 1; continue;
             }
             if (ev_state_spelled(t + s)) {
                 char sp[3] = { t[s], ' ', t[s + 1] };

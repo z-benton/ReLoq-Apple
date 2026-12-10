@@ -2,8 +2,8 @@
 
 The speech engine is **ReLoq C** by Karl Eick (https://github.com/hozosch/Reloq-C, GPL-3.0-or-later). It is
 in this repository as a git submodule, `Engine/Reloq-C`, pinned to the exact commit the app is built
-with: ReLoq C release 2.3.2 (upstream commit d6a2124), straight from https://github.com/hozosch/Reloq-C. The
-build script for Apple platforms, `Engine/apple.mk`, is in this repository.
+with: ReLoq C main at upstream commit 8d19445 (release 2.4.1 and the 20 commits after it, 2026-12-09), straight
+from https://github.com/hozosch/Reloq-C. The build script for Apple platforms, `Engine/apple.mk`, is in this repository.
 
 Releases before 2.0 were built from a fork carrying three fixes for Apple platforms. ReLoq C 2.0.0 and later contain all
 three exactly as they were proposed upstream (the fork's last commit, 9768354, is a parent of ReLoq C's merge
@@ -33,8 +33,9 @@ result to where project.yml looks for it (both are build products and are not co
 | `Engine/reloq-include/` | `eci.h`, `reloq_eci.h`, and `reloq_build.h` (the ReLoq C commit and release) |
 
 `reloq_build.h` puts the ReLoq C commit into the engine line the app shows under "This build" (and the
-extension writes into its status file), for example `ReLoq C 2.3.2 ECI 1.2.2 build Reloq-C@d6a2124f`, so a
-build always says which engine source it contains. If the submodule has uncommitted changes the line ends in
+extension writes into its status file), for example `ReLoq C 2.4.1 ECI 1.2.2 build Reloq-C@8d194453`, so a
+build always says which engine source it contains (the release number is the one in ReLoq C's
+`addon/synth/manifest.ini`, which stays at the last release between releases; the commit says exactly which). If the submodule has uncommitted changes the line ends in
 `+dirty`.
 
 ## How it is linked
