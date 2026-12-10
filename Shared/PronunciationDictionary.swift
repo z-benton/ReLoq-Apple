@@ -113,7 +113,7 @@ enum PronunciationDictionary {
         ev_set_voice_tags(store.voiceTagsEnabled ? 1 : 0)
         ev_set_phrase_prediction(store.phrasePredictionEnabled ? 1 : 0)
         ev_set_abbreviations(store.abbreviationsEnabled ? 1 : 0)
-        ev_set_retro(store.retroSound ? Int32(store.retroRate) : 0, store.retroEightBit ? 8 : 0)
+        ev_set_retro_ex(store.retroSound ? Int32(store.retroRate) : 0, Int32(store.retroBits), Int32(store.retroSmoothing), Int32(store.retroSpeaker))
         store.applyTone()
         store.applyPauses()
         ev_dict_set_listen(lang.eci, nil, 0)
@@ -140,7 +140,7 @@ enum PronunciationDictionary {
         ev_set_voice_tags(store.voiceTagsEnabled ? 1 : 0)
         ev_set_phrase_prediction(store.phrasePredictionEnabled ? 1 : 0)
         ev_set_abbreviations(store.abbreviationsEnabled ? 1 : 0)
-        ev_set_retro(store.retroSound ? Int32(store.retroRate) : 0, store.retroEightBit ? 8 : 0)
+        ev_set_retro_ex(store.retroSound ? Int32(store.retroRate) : 0, Int32(store.retroBits), Int32(store.retroSmoothing), Int32(store.retroSpeaker))
         store.applyTone()
         store.applyPauses()
         var configured = false
@@ -203,6 +203,9 @@ extension VoiceSettingsStore {
         static let retro = "engine.retro"
         static let retroRate = "engine.retroRate"
         static let retroBits = "engine.retroEightBit"
+        static let retroBitDepth = "engine.retroBits"
+        static let retroSmoothing = "engine.retroSmoothing"
+        static let retroSpeaker = "engine.retroSpeaker"
     }
 
     /// Entry counts of another language's installed files: [main, root, abbr], empty when none.
@@ -241,21 +244,37 @@ extension VoiceSettingsStore {
         set { groupDefaults.set(newValue, forKey: DictKey.abbreviations) }
     }
 
-    /// "Retro sound" - OFF by default (unset = off), ev_bridge.h: the old talking note takers' sound. The voice is
-    /// made at `retroRate` (8 or 11 kHz) and held up to the sample rate with no smoothing, so its aliasing is heard;
-    /// best at 44.1 or 48 kHz. `retroEightBit` also cuts it to 8 bits.
+    /// "Retro sound" - OFF by default (unset = off), ev_bridge.h: the sound of the old portable note takers
+    /// (Eloquence at 8 or 11 kHz through an unfiltered converter and a small speaker). The voice is made at
+    /// `retroRate` and held up to the sample rate, so its aliasing is heard; best at 44.1 or 48 kHz. `retroBits`
+    /// rounds it to fewer bits, `retroSmoothing` filters the aliasing back out (0-100), `retroSpeaker` is a small
+    /// speaker (0-100).
     var retroSound: Bool {
         get { groupDefaults.bool(forKey: DictKey.retro) }
         set { groupDefaults.set(newValue, forKey: DictKey.retro) }
     }
-    static let retroRates = [8000, 11025]
+    static let retroRates = [6000, 8000, 11025, 16000]
     var retroRate: Int {
         get { let hz = groupDefaults.integer(forKey: DictKey.retroRate); return Self.retroRates.contains(hz) ? hz : 11025 }
         set { groupDefaults.set(newValue, forKey: DictKey.retroRate) }
     }
-    var retroEightBit: Bool {
-        get { groupDefaults.bool(forKey: DictKey.retroBits) }
-        set { groupDefaults.set(newValue, forKey: DictKey.retroBits) }
+    static let retroBitDepths = [16, 12, 10, 8, 6, 4]
+    /// 16 = not cut. Unset: 8 if the first build's "8-bit" switch was on, else 16.
+    var retroBits: Int {
+        get {
+            let b = groupDefaults.integer(forKey: DictKey.retroBitDepth)
+            if Self.retroBitDepths.contains(b) { return b }
+            return groupDefaults.bool(forKey: DictKey.retroBits) ? 8 : 16
+        }
+        set { groupDefaults.set(newValue, forKey: DictKey.retroBitDepth) }
+    }
+    var retroSmoothing: Int {
+        get { min(max(groupDefaults.integer(forKey: DictKey.retroSmoothing), 0), 100) }
+        set { groupDefaults.set(newValue, forKey: DictKey.retroSmoothing) }
+    }
+    var retroSpeaker: Int {
+        get { min(max(groupDefaults.integer(forKey: DictKey.retroSpeaker), 0), 100) }
+        set { groupDefaults.set(newValue, forKey: DictKey.retroSpeaker) }
     }
 
     /// "Dictionary source": which repository (DictionarySourceChoice; unset = IBMTTSDictionaries by eigencrow).

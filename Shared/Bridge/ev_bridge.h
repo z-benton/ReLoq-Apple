@@ -306,17 +306,25 @@ int ev_pause_mode_available(void);
 void ev_set_abbreviations(int on);
 int ev_abbreviations(void);
 
-/* "Retro sound", process-wide, default OFF: the old talking note takers' sound. On (source_hz 8000 or 11025; any
-   other value is off): a request above that rate is synthesised at it and HELD up to the rate asked for (each
-   sample repeated, no smoothing filter), so the voice's mirror images above its band are heard, as from the
-   unfiltered DACs of the 1990s; bits == 8 also cuts the samples to 8 bits (256 levels), at any rate. The caller
-   still gets samples at req->sample_rate. Handed over in configureEngine() with the other switches; the next
-   request uses it. The stub does the same to its tone. */
+/* "Retro sound", process-wide, default OFF: the sound of the old portable note takers (Eloquence at 8 or 11 kHz,
+   an unfiltered converter, a small speaker). source_hz 6000, 8000, 11025 or 16000 turns it on (anything else is
+   off): a request above it is synthesised there (6000: at 8000, point-sampled at 6000 with no filter) and HELD up to
+   the rate asked for, so the voice's mirror images above its band are heard. bits 12, 10, 8, 6 or 4 rounds the
+   samples to that many bits (16 or anything else: not). smooth 0-100 low-passes after the hold (0 every image,
+   100 most removed); speaker 0-100 is a small speaker (bass cut, 3 kHz presence). The caller still gets samples at
+   req->sample_rate. Handed over in configureEngine() with the other switches; the next request uses it. The stub
+   does the same to its tone. ev_set_retro(hz, bits) is ev_set_retro_ex(hz, bits, 0, 0). */
+void ev_set_retro_ex(int source_hz, int bits, int smooth, int speaker);
 void ev_set_retro(int source_hz, int bits);
 int ev_retro(void);            /* the retro rate, 0 when off */
-int ev_retro_bit_depth(void);  /* 8, or 0 when not cut */
-/* The hold on its own, for tests: `n` samples at `in_hz` to `out_hz` (>= in_hz), 8 bits when bits == 8, into
-   `out`. Returns the number of samples written (at most `room`; floor(n * out / in) in all), -1 on bad arguments. */
+int ev_retro_bit_depth(void);  /* the bit depth when cut, else 0 */
+int ev_retro_smoothing(void);  /* 0-100 */
+int ev_retro_speaker(void);    /* 0-100 */
+/* The chain on its own, for tests: `n` samples at `in_hz` to `out_hz` (>= in_hz) into `out`, with the settings
+   above (source_hz 0: no point-sampling). Returns the number of samples written (at most `room`), -1 on bad
+   arguments. ev_retro_convert is the hold alone (bits 8 or 16). */
+int ev_retro_process(const int16_t *in, int n, int32_t in_hz, int source_hz, int bits, int smooth, int speaker,
+                     int16_t *out, int room, int32_t out_hz);
 int ev_retro_convert(const int16_t *in, int n, int32_t in_hz, int bits, int16_t *out, int room, int32_t out_hz);
 
 /* openevv's US English text pre-pass (Shared/Bridge/ev_marks.inc), which ReLoq C is handed text through:

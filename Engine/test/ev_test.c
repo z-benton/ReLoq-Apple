@@ -574,11 +574,43 @@ int main(int argc, char **argv)
       n = ev_retro_convert(in, 11025, 11025, 8, out, 60000, 11025);
       for (k = 0, ok = 1; k < n; k++) if (out[k] % 256 || abs(out[k] - in[k]) > 128) ok = 0;
       CHECK(n == 11025 && ok, "retro sound: 8 bits leaves only multiples of 256, within half a step");
-      ev_set_retro(16000, 8); ok = ev_retro() == 0 && ev_retro_bit_depth() == 0;
+      ev_set_retro(22050, 8); ok = ev_retro() == 0 && ev_retro_bit_depth() == 0;
       ev_set_retro(8000, 16); ok = ok && ev_retro() == 8000 && ev_retro_bit_depth() == 0;
       ev_set_retro(11025, 8); ok = ok && ev_retro() == 11025 && ev_retro_bit_depth() == 8;
-      ev_set_retro(0, 8); ok = ok && ev_retro() == 0 && ev_retro_bit_depth() == 0;
-      CHECK(ok, "retro sound: only 8000 and 11025 accepted, 8 bits only with one");
+      ev_set_retro_ex(6000, 4, 150, -3); ok = ok && ev_retro() == 6000 && ev_retro_bit_depth() == 4
+                                           && ev_retro_smoothing() == 100 && ev_retro_speaker() == 0;
+      ev_set_retro_ex(16000, 7, 40, 60); ok = ok && ev_retro() == 16000 && ev_retro_bit_depth() == 0
+                                           && ev_retro_smoothing() == 40 && ev_retro_speaker() == 60;
+      ev_set_retro_ex(0, 8, 50, 50); ok = ok && ev_retro() == 0 && ev_retro_bit_depth() == 0
+                                       && ev_retro_smoothing() == 0 && ev_retro_speaker() == 0;
+      CHECK(ok, "retro sound: rates 6000/8000/11025/16000, bits 12/10/8/6/4, 0-100 clamped, all off with the rate");
+      /* the finer controls: 4 bits leaves steps of 4096; 6000 point-samples (a 4 kHz tone at 8000 folds to 2 kHz)
+         and makes floor(n*6000/8000*48000/6000) samples; smoothing 100 takes the 7025 Hz image down by 12 dB or
+         more; the small speaker cuts a 100 Hz tone by 10 dB or more at 100 and leaves 1 kHz within 3 dB */
+      { static int16_t t8[8000];
+        double img0, img1, lo, mid;
+        n = ev_retro_process(in, 11025, 11025, 0, 4, 0, 0, out, 60000, 11025);
+        for (k = 0, ok = 1; k < n; k++) if (out[k] % 4096) ok = 0;
+        CHECK(n == 11025 && ok, "retro sound: 4 bits leaves only steps of 4096");
+        for (k = 0; k < 8000; k++) t8[k] = (int16_t)lrint(16000 * sin(2 * M_PI * 4000.0 * (k + 0.25) / 8000));
+        n = ev_retro_process(t8, 8000, 8000, 6000, 16, 0, 0, out, 60000, 48000);
+        for (k = 0, c = 0, s2 = 0; k < n; k++) { c += out[k] * cos(2 * M_PI * 2000.0 * k / 48000); s2 += out[k] * sin(2 * M_PI * 2000.0 * k / 48000); }
+        pk = sqrt(c * c + s2 * s2) / n * 2;
+        CHECK(n == 48000 && pk > 5000, "retro sound: 6 kHz point-samples with no filter (4 kHz folds to 2 kHz: %.0f)", pk);
+#define TONE_AT(f, buf, len, rate) ({ double cc = 0, ss = 0; int kk; for (kk = (len) / 4; kk < (len); kk++) { \
+            cc += (buf)[kk] * cos(2 * M_PI * (f) * kk / (rate)); ss += (buf)[kk] * sin(2 * M_PI * (f) * kk / (rate)); } \
+            sqrt(cc * cc + ss * ss) / ((len) - (len) / 4) * 2; })
+        for (k = 0; k < 11025; k++) in[k] = (int16_t)lrint(16000 * sin(2 * M_PI * 4000.0 * k / 11025));
+        n = ev_retro_process(in, 11025, 11025, 11025, 16, 0, 0, out, 60000, 44100); img0 = TONE_AT(7025.0, out, n, 44100);
+        n = ev_retro_process(in, 11025, 11025, 11025, 16, 100, 0, out, 60000, 44100); img1 = TONE_AT(7025.0, out, n, 44100);
+        CHECK(20 * log10(img1 / img0) < -12, "retro sound: smoothing 100 takes the 7.025 kHz image down %.0f dB",
+              20 * log10(img1 / img0));
+        for (k = 0; k < 11025; k++) in[k] = (int16_t)lrint(8000 * (sin(2 * M_PI * 100.0 * k / 11025) + sin(2 * M_PI * 1000.0 * k / 11025)));
+        n = ev_retro_process(in, 11025, 11025, 11025, 16, 0, 100, out, 60000, 44100);
+        lo = TONE_AT(100.0, out, n, 44100); mid = TONE_AT(1000.0, out, n, 44100);
+        CHECK(20 * log10(lo / 8000) < -10 && fabs(20 * log10(mid / 8000)) < 3,
+              "retro sound: small speaker 100: 100 Hz %.1f dB, 1 kHz %.1f dB", 20 * log10(lo / 8000), 20 * log10(mid / 8000));
+        ev_set_retro(0, 0); }
       { ev_request r = base; sink c11, c48, ref; struct { int16_t *pcm; int n, cap; } held;
         r.sample_rate = 11025; ev_set_retro(11025, 0);
         c11 = render(v, "Hello from Eloquence Voices.", &r, 0, &rc);
@@ -589,6 +621,13 @@ int main(int argc, char **argv)
         CHECK(c11.n == a.n && c11.n > 0 && memcmp(c11.pcm, a.pcm, (size_t)a.n * 2) == 0 && rc == 0
               && c48.n == held.n && memcmp(c48.pcm, held.pcm, (size_t)held.n * 2) == 0,
               "retro sound: through the stub 11025 unchanged (%d), 48000 the 11025 tone held (%d samples)", c11.n, c48.n);
+        free(c11.pcm); free(c48.pcm); free(held.pcm);
+        ev_set_retro_ex(6000, 6, 30, 70); r.sample_rate = 48000; c48 = render(v, "Hello from Eloquence Voices.", &r, 0, &rc);
+        ev_set_retro(0, 0); r.sample_rate = 8000; c11 = render(v, "Hello from Eloquence Voices.", &r, 0, &rc);
+        held.cap = (int)((long long)c11.n * 6) + 4; held.pcm = (int16_t *)malloc((size_t)held.cap * 2);
+        held.n = ev_retro_process(c11.pcm, c11.n, 8000, 6000, 6, 30, 70, held.pcm, held.cap, 48000);
+        CHECK(c48.n == held.n && c48.n > 0 && memcmp(c48.pcm, held.pcm, (size_t)held.n * 2) == 0 && rc == 0,
+              "retro sound: through the stub, 6 kHz / 6 bits / smooth 30 / speaker 70 is its 8000 tone through the chain (%d)", c48.n);
         free(c11.pcm); free(c48.pcm); free(ref.pcm); free(held.pcm); } }
 
     free(a.pcm);

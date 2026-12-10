@@ -881,6 +881,13 @@ int main(void)
         held.n = ev_retro_convert(n8.pcm, n8.n, 8000, 0, held.pcm, held.cap, 48000);
         CHECK(same_pcm(r48s8, held), "retro sound: at 8 kHz, the 8000 speech held (%d frames)", r48s8.n);
         CHECK(n48.n > 0 && !same_pcm(n48, r48), "retro sound: off, the engine makes 48 kHz itself (%d frames)", n48.n);
+        {   /* the finer controls: 6 kHz, 6 bits, smoothing 30, speaker 70 = the 8000 speech through the chain */
+            buf_t full;
+            ev_set_retro_ex(6000, 6, 30, 70); full = say_at(v, t, vp, 48000, &rc); ev_set_retro(0, 0);
+            held.n = ev_retro_process(n8.pcm, n8.n, 8000, 6000, 6, 30, 70, held.pcm, held.cap, 48000);
+            CHECK(same_pcm(full, held) && rc == 0, "retro sound: 6 kHz / 6 bits / smooth 30 / speaker 70 through the chain (%d frames)", full.n);
+            free(full.pcm);
+        }
         ev_voice_close(v);
         free(n11.pcm); free(n8.pcm); free(r48.pcm); free(r48b8.pcm); free(r48s8.pcm); free(n48.pcm); free(held.pcm);
     }
