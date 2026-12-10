@@ -219,7 +219,7 @@ struct ContentView: View {
                             }
                             retroSlider("Smoothing", value: $retroSmoothing, low: "Raw", high: "Smooth") { store.retroSmoothing = $0 }
                             retroSlider("Small speaker", value: $retroSpeaker, low: "Off", high: "Tiny") { store.retroSpeaker = $0 }
-                            Text("The sound of the portable note takers that spoke with Eloquence (ETI-Eloquence, later IBM TTS), such as the Braille Sense, BrailleNote, Icon and Braille Plus: the voice is made at a low rate and played through a converter with no smoothing filter and a small speaker, which gives it their bright, gritty edge. Retro rate sets how low; Bit depth adds grain; Smoothing filters the grit back out; Small speaker thins the bass. Best with Sample rate at 44.1 or 48 kHz.")
+                            Text("The sound of the portable note takers that spoke with Eloquence (ETI-Eloquence, later IBM TTS), such as the PAC Mate with JAWS, the Braille Sense, the BrailleNote and VoiceNote, the Icon and the Braille Plus: the voice is made at a low rate and played through a converter with no smoothing filter and a small speaker, which gives it their bright, gritty edge. Retro rate sets how low; Bit depth adds grain; Smoothing filters the grit back out; Small speaker thins the bass. Best with Sample rate at 44.1 or 48 kHz.")
                                 .font(.footnote)
                         }
                         if ToneSetting.available {
