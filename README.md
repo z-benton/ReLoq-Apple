@@ -84,12 +84,18 @@ Quinton's, from using it with VoiceOver on his iPhone:
 - On iOS the sample rate setting makes very little audible difference, even 8 kHz against 16 kHz. In Code Factory's Eloquence for Android, going from 8 to 16 kHz was miles different. I'm not sure how ReLoq's own Android app handles it.
 - VoiceOver only picks up a sample rate change after VoiceOver restarts.
 
+Zack's, from using it with VoiceOver on a Mac (ReLoq C 2.4.1, main 8d19445, December 2026):
+
+- The engine sounds really nice, but at 32, 44.1 and 48 kHz some consonants come out unusually clicky, particularly P and T. At 22 kHz they do not, so for now keep the sample rate at 22 kHz or below.
+
 What we measured behind those (on an iPhone and on a Mac; the iPhone's output was sample for sample the Mac's at the same settings):
 
 - The engine's output really is different at 8 and 16 kHz. At 8 kHz it is genuinely band-limited, with nothing above 4 kHz. But ReLoq piles energy just under 4 kHz, about 4 dB more there than at 16 kHz, so 8 kHz does not come out as a dull, telephone-like version of 16 kHz.
 - At 16 kHz and above, ReLoq deliberately keeps the 11 kHz sound: it carries the 11 kHz voice over to the wider rate rather than resampling, and adds only weak content above 5.5 kHz.
 - Bright adds about 4 dB of top end, from 3 kHz up, and takes under 1 dB off the bass.
 - VoiceOver makes one audio unit (the piece of the app that speaks for it) when it starts, and keeps it. The app does not change the rate of an audio unit that is in use, because speech made at another rate would play at the wrong speed. So a rate chosen later reaches VoiceOver only when VoiceOver restarts. A newly made speech synthesizer, such as the app's own preview, uses the new rate straight away. The equalizer and Mellow mode apply to the next thing said, VoiceOver included.
+- The clicky P and T above 22 kHz are not new with ReLoq C 2.4.1. A test sentence full of P, T and S ("Peter put the pot on top. Stop, tap, tip, pat, spit. ...") renders sample for sample the same with 2.3.2 (the engine of 0.1.7) and with 8d19445, at every rate from 11 to 48 kHz. The app does not resample at any rate, so the clicks come from the engine's own profiles for the higher rates, which are where a fix belongs.
+- Apple's own Eloquence never synthesises at a high rate. Its US English "Eddy" through AVSpeechSynthesizer on a Mac (December 2026) arrives at 16 kHz with almost nothing above 5.5 kHz (4 to 5 kHz at -22 dB, 5 to 6 kHz at -42 dB, about -52 dB above): the 11 kHz voice converted to 16 kHz, which macOS then converts to the output device's rate. ReLoq Apple at 11 kHz (or 22 kHz) is the same arrangement, so it loses nothing against Apple's voice by staying there.
 - The Android comparison above is Code Factory's Eloquence, a different engine from ReLoq C. How ReLoq's own Android app sounds at 8 and 16 kHz has not been compared; it sets the rate through the same engine parameter as this app.
 
 ## Engine fixes for Apple platforms
